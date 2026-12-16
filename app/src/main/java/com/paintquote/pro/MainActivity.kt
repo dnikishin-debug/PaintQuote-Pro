@@ -24,6 +24,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -126,7 +127,7 @@ fun PaintQuoteApp(repo:Repository) {
                 Row(Modifier.fillMaxWidth().background(card).padding(horizontal=16.dp,vertical=9.dp), verticalAlignment=Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {Text("PAINTQUOTE PRO",fontWeight=FontWeight.Black,fontSize=20.sp,letterSpacing=1.sp)
                         Text("DC AUTO PAINTING • OFFLINE",fontSize=10.sp,color=silver) }
-                    Text("v3.0.1",color=racing,fontWeight=FontWeight.Bold)
+                    Text("v3.0.2",color=racing,fontWeight=FontWeight.Bold)
                 }
                 if(!ready) { CircularProgressIndicator(Modifier.padding(24.dp));return@Column }
                 if(preview!=null) {
@@ -187,113 +188,13 @@ fun PaintQuoteApp(repo:Repository) {
                                         Entry("Paint code",job.code){job.code=it;refresh()}
                                         Entry("Date",job.date){job.date=it;refresh()}
                                     }
-                                    2 -> {
-                                        Section("03 • VEHICLE PANEL STUDIO") {
-                                            Text("DC AUTO PAINTING  /  SELECT YOUR VEHICLE",color=racing,
-                                                fontSize=11.sp,fontWeight=FontWeight.Bold)
-                                            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
-                                                listOf("sedan","coupe","suv","pickup").forEach { v ->
-                                                    FilterChip(selected=body==v,onClick={body=v},label={Text(v.uppercase())},
-                                                        modifier=Modifier.padding(end=7.dp))
-                                                }
-                                            }
-                                            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
-                                                listOf("top","driver","passenger","front","rear").forEach { v ->
-                                                    FilterChip(selected=side==v,onClick={side=v},label={Text(v.uppercase())},
-                                                        modifier=Modifier.padding(end=7.dp))
-                                                }
-                                            }
-                                            val activeName=job.panels.firstOrNull { it.id==selected }?.name
-                                            VehicleSelector(body,side,job.panels,activeName) { name ->
-                                                // Prefer the precise geometry's side-specific name. Avoid duplicate rows.
-                                                val storedName = resolveTemplateName(name, templates.keys)
-                                                val p=job.panels.firstOrNull {it.name.equals(storedName,true)}
-                                                    ?: newPanel((job.panels.maxOfOrNull {it.id} ?: 0)+1,storedName)
-                                                        .also {job.panels.add(it)}
-                                                selected=p.id
-                                                refresh()
-                                            }
-                                            Text("Metallic silver = unassigned; tap a polygon to edit its service and quantities.",
-                                                fontSize=11.sp,color=silver)
-                                        }
-                                        Section("SELECTED PANELS · ${job.panels.size}") {
-                                            PanelDropdown(templates.keys.toList()) {name ->
-                                                val existing=job.panels.firstOrNull {it.name.equals(name,true)}
-                                                val p=existing ?: newPanel((job.panels.maxOfOrNull {it.id} ?: 0)+1,name)
-                                                    .also {job.panels.add(it)}
-                                                selected=p.id;refresh()
-                                            }
-                                            job.panels.toList().forEach { p ->
-                                                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-                                                    TextButton(onClick={selected=p.id;refresh()},modifier=Modifier.weight(1f)) {
-                                                        Text(if(selected==p.id) "▸ ${p.name}" else p.name,
-                                                            maxLines=2,overflow=TextOverflow.Ellipsis)
-                                                    }
-                                                    Text(p.mode.uppercase(),fontSize=10.sp,color=when(p.mode) {
-                                                        "full"->racing;"blend"->Color(0xFF327BD0)
-                                                        "bodywork"->Color(0xFFEE9536);else->silver
-                                                    })
-                                                    TextButton(onClick={job.panels.removeAll {it.id==p.id};
-                                                        if(selected==p.id)selected=-1;refresh()}) {Text("✕",color=racing)}
-                                                }
-                                            }
-                                            if(job.panels.isEmpty()) Text("No panels selected",color=silver)
-                                        }
-                                        job.panels.find {it.id==selected}?.let { p ->
-                                            Section("PANEL EDITOR · ${p.name}") {
-                                                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
-                                                    listOf("full","blend","bodywork").forEach { mode ->
-                                                        FilterChip(selected=p.mode==mode,
-                                                            onClick={applyMode(p,mode);refresh()},
-                                                            label={Text(mode.uppercase())},modifier=Modifier.padding(end=6.dp))
-                                                    }
-                                                }
-                                                Text("Labor and mixed material quantities",color=silver,fontSize=11.sp)
-                                                BoxWithConstraints(Modifier.fillMaxWidth()) {
-                                                    if(maxWidth < 360.dp) {
-                                                        Column(verticalArrangement=Arrangement.spacedBy(6.dp)) {
-                                                            CompactNumberEntry("Labor hours",p.hours,{p.hours=it;refresh()},Modifier.fillMaxWidth())
-                                                            CompactNumberEntry("Primer oz",p.primer,{p.primer=it;refresh()},Modifier.fillMaxWidth())
-                                                            CompactNumberEntry("Basecoat oz",p.base,{p.base=it;refresh()},Modifier.fillMaxWidth())
-                                                            CompactNumberEntry("Clearcoat oz",p.clear,{p.clear=it;refresh()},Modifier.fillMaxWidth())
-                                                            CompactNumberEntry("Bulldog oz",p.bulldog,{p.bulldog=it;refresh()},Modifier.fillMaxWidth())
-                                                            CompactNumberEntry("Repair $",p.repairCharge,{p.repairCharge=it;refresh()},Modifier.fillMaxWidth())
-                                                        }
-                                                    } else {
-                                                        Column(verticalArrangement=Arrangement.spacedBy(6.dp)) {
-                                                            Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                                                                CompactNumberEntry("Labor hours",p.hours,{p.hours=it;refresh()},Modifier.weight(1f))
-                                                                CompactNumberEntry("Primer oz",p.primer,{p.primer=it;refresh()},Modifier.weight(1f))
-                                                            }
-                                                            Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                                                                CompactNumberEntry("Basecoat oz",p.base,{p.base=it;refresh()},Modifier.weight(1f))
-                                                                CompactNumberEntry("Clearcoat oz",p.clear,{p.clear=it;refresh()},Modifier.weight(1f))
-                                                            }
-                                                            Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                                                                CompactNumberEntry("Bulldog oz",p.bulldog,{p.bulldog=it;refresh()},Modifier.weight(1f))
-                                                                CompactNumberEntry("Repair $",p.repairCharge,{p.repairCharge=it;refresh()},Modifier.weight(1f))
-                                                            }
-                                                        }
-                                                    }
-                                                }
-                                                val withoutPanel=deepCopy(job).also { copy ->
-                                                    copy.panels.removeAll {it.id==p.id}
-                                                }
-                                                val panelIncrement=Pricing.compute(job,prefs).total -
-                                                    Pricing.compute(withoutPanel,prefs).total
-                                                Text("Estimated panel contribution: ${dollars(panelIncrement)}",
-                                                    color=green,fontWeight=FontWeight.Bold)
-                                                Text("Contribution is the difference in the full quote total, including any applicable taxes/discounts.",
-                                                    color=silver,fontSize=10.sp)
-                                                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                                                    OutlinedButton(onClick={selected=-1;refresh()},modifier=Modifier.weight(1f)) {
-                                                        Text("Done")
-                                                    }
-                                                    OutlinedButton(onClick={job.panels.removeAll {it.id==p.id};selected=-1;refresh()},
-                                                        modifier=Modifier.weight(1f)) {Text("Remove",color=racing)}
-                                                }
-                                            }
-                                        }
+                                    2 -> Section("03 • VEHICLE PANEL STUDIO") {
+                                        Studio302PanelStep(
+                                            job=job, prefs=prefs, body=body, view=side,
+                                            activeId=selected,
+                                            onBodyChange={ body=it }, onViewChange={ side=it },
+                                            onActiveChange={ selected=it;refresh() }, onChanged={ refresh() }
+                                        )
                                     }
                                     3 -> Section("04 • Labor & Adjustments") {
                                         NumberEntry("Hourly labor rate ($)",prefs.rate){prefs.rate=it;updatedPrefs()}
@@ -372,7 +273,7 @@ fun PaintQuoteApp(repo:Repository) {
                             Action("Restore backup JSON",false) {importLauncher.launch(arrayOf("application/json","text/plain","*/*"))}
                             Text("Existing v2.2 backup files (schema 1) are supported. In-place migration of legacy WebView localStorage requires an exported backup.",color=silver,fontSize=12.sp)
                         }
-                        Text("PaintQuote Pro v3.0.1 • DC Auto Painting • No network account",fontSize=11.sp,color=silver)
+                        Text("PaintQuote Pro v3.0.2 • DC Auto Painting • No network account",fontSize=11.sp,color=silver)
                     }
                 }
             }
@@ -394,7 +295,10 @@ fun PaintQuoteApp(repo:Repository) {
 }
 
 @Composable private fun Section(title:String,content:@Composable ColumnScope.()->Unit) {
-    Card(Modifier.fillMaxWidth().padding(bottom=12.dp),shape=RoundedCornerShape(16.dp),colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surface)) {
+    Card(Modifier.fillMaxWidth().padding(bottom=12.dp)
+        .border(1.dp, silver.copy(alpha=.30f),RoundedCornerShape(16.dp)),
+        shape=RoundedCornerShape(16.dp),
+        colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surface)) {
         Column(Modifier.fillMaxWidth().padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
             Text(title,fontWeight=FontWeight.Bold,fontSize=17.sp)
             HorizontalDivider(color=silver.copy(alpha=.25f))
@@ -408,8 +312,15 @@ fun PaintQuoteApp(repo:Repository) {
     androidx.compose.foundation.Image(logo,"DC Auto Painting logo",Modifier.fillMaxWidth().height(145.dp))
 }
 @Composable private fun Action(label:String,primary:Boolean=true,onClick:()->Unit) {
-    if(primary) Button(onClick,Modifier.fillMaxWidth().heightIn(min=48.dp),shape=RoundedCornerShape(11.dp)) {Text(label)}
-    else OutlinedButton(onClick,Modifier.fillMaxWidth().heightIn(min=48.dp),shape=RoundedCornerShape(11.dp)) {Text(label)}
+    if(primary) {
+        val shape=RoundedCornerShape(11.dp)
+        Box(Modifier.fillMaxWidth().border(1.dp,Color(0xFFE8797D),shape)
+            .background(Brush.verticalGradient(listOf(Color(0xFFFA6469),Color(0xFFBD0915))),shape)) {
+            Button(onClick,Modifier.fillMaxWidth().heightIn(min=48.dp),shape=shape,
+                colors=ButtonDefaults.buttonColors(containerColor=Color.Transparent,contentColor=Color.White)) {Text(label,fontWeight=FontWeight.Bold)}
+        }
+    } else OutlinedButton(onClick,Modifier.fillMaxWidth().heightIn(min=48.dp),
+        border=androidx.compose.foundation.BorderStroke(1.dp,silver),shape=RoundedCornerShape(11.dp)) {Text(label)}
 }
 @Composable private fun Entry(label:String,value:String,onChange:(String)->Unit) {
     OutlinedTextField(value,onChange,label={Text(label)},singleLine=label!="Work notes",modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(12.dp))

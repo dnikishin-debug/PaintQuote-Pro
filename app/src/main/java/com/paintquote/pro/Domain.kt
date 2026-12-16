@@ -77,7 +77,11 @@ val templates = linkedMapOf(
     "Rear bumper" to listOf(6.0,10.0,5.0,16.0,2.0,1.5),
     "Trunk lid" to listOf(5.0,8.0,4.0,14.0,2.5,1.5),
     "Roof" to listOf(10.0,16.0,8.0,24.0,4.0,3.0),
-    "Mirror" to listOf(1.0,2.0,1.0,3.0,1.0,0.5)
+    "Mirror" to listOf(1.0,2.0,1.0,3.0,1.0,0.5),
+    // Tailgate and liftgate are independently selectable body panels, not trunk aliases.
+    // Values follow similar-sized existing hatch/quarter presets and remain user-editable.
+    "Tailgate" to listOf(6.0,10.0,5.0,16.0,3.0,2.0),
+    "Liftgate" to listOf(6.0,10.0,5.0,16.0,3.0,2.0)
 ).apply {
     mapOf("Left front fender" to "Fender", "Right front fender" to "Fender", "Left front door" to "Front door",
         "Right front door" to "Front door", "Left rear door" to "Rear door", "Right rear door" to "Rear door",

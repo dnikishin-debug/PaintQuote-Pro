@@ -1,262 +1,379 @@
 package com.paintquote.pro
 
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
+import java.util.Locale
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import android.graphics.BitmapFactory
 import kotlin.math.min
+import kotlin.math.roundToInt
 
-/** Local, drawable vector panel geometry. All coordinates are in a 1000 × 460 viewBox. */
-internal data class VPoint(val x: Float, val y: Float)
-internal data class VZone(val name: String, val vertices: List<VPoint>) {
-    // Ray casting against the actual outline. Reject blank canvas clicks.
-    fun contains(x: Float, y: Float): Boolean {
-        var inside = false
-        var j = vertices.lastIndex
-        for (i in vertices.indices) {
-            val a = vertices[i]; val b = vertices[j]
-            if ((a.y > y) != (b.y > y) &&
-                x < (b.x - a.x) * (y - a.y) / (b.y - a.y) + a.x) inside = !inside
-            j = i
+/**
+ * Each polygon uses coordinates normalized to the *actual bundled* transparent bitmap,
+ * not to the entire Compose container. Boundaries are hand-aligned to visible panel
+ * seams on the 20 supplied photo assets; they are approximate rather than OEM CAD maps.
+ * Left means driver side, right means passenger side. No side is merged or renamed.
+ */
+internal data class StudioZone(val name:String, val vertices:List<Pair<Float,Float>>) {
+    fun contains(x:Float,y:Float):Boolean {
+        var inside=false
+        var j=vertices.lastIndex
+        for(i in vertices.indices) {
+            val a=vertices[i]; val b=vertices[j]
+            if((a.second>y)!=(b.second>y) &&
+                x < (b.first-a.first)*(y-a.second)/(b.second-a.second)+a.first) inside=!inside
+            j=i
         }
         return inside
     }
 }
-private fun poly(vararg xy: Int): List<VPoint> = xy.toList().chunked(2).map { VPoint(it[0].toFloat(), it[1].toFloat()) }
-private fun z(name: String, vararg xy: Int) = VZone(name, poly(*xy))
-private fun leftOrRight(view: String) = if (view == "passenger") "Right" else "Left"
+private fun region(n:String,vararg v:Pair<Float,Float>)=StudioZone(n,v.toList())
+private fun box(n:String,l:Float,t:Float,r:Float,b:Float) =
+    region(n,l to t,r to t,r to b,l to b)
 
-/** Public-in-package to support small non-Android geometry tests. */
-internal fun vehicleZones(body: String, view: String): List<VZone> {
-    val kind = body.lowercase()
-    val side = leftOrRight(view)
-    val rearClosure = when (kind) { "pickup" -> "Tailgate"; "suv" -> "Liftgate"; else -> "Trunk lid" }
-    val zones = when (view) {
+internal fun studioZones(body:String,view:String):List<StudioZone> {
+    val hatch=when(body) {"pickup"->"Tailgate";"suv"->"Liftgate";else->"Trunk lid"}
+    return when(view) {
         "top" -> {
-            val roofEnd = if (kind == "pickup") 560 else if (kind == "suv") 680 else 650
-            val rearFront = if (kind == "pickup") 820 else if (kind == "suv") 750 else 815
-            listOf(
-                z("Front bumper", 52,160, 94,145, 100,315, 52,300),
-                z("Hood", 106,155, 260,150, 283,310, 106,305),
-                z("Left front fender", 105,96, 273,88, 260,145, 106,150),
-                z("Right front fender", 106,310, 260,315, 273,371, 105,364),
-                z("Roof", 310,151, roofEnd,151, roofEnd,309, 310,309),
-                z("Left front door", 313,90, 475,90, 475,145, 313,145),
-                z("Right front door", 313,315, 475,315, 475,370, 313,370),
-                *(if(kind=="coupe") emptyArray<VZone>() else arrayOf(
-                    z("Left rear door", 479,90, roofEnd,90, roofEnd,145, 479,145),
-                    z("Right rear door", 479,315, roofEnd,315, roofEnd,370, 479,370)
-                )),
-                z(if(kind=="pickup") "Bedside left" else "Left quarter panel", roofEnd+6,90, 905,98, 905,153, roofEnd+6,145),
-                z(if(kind=="pickup") "Bedside right" else "Right quarter panel", roofEnd+6,315, 905,308, 905,362, roofEnd+6,370),
-                z(rearClosure, if(kind=="pickup")870 else roofEnd+8,154,
-                    if(kind=="pickup")909 else rearFront.coerceAtLeast(roofEnd+14),154,
-                    if(kind=="pickup")909 else rearFront.coerceAtLeast(roofEnd+14),306,
-                    if(kind=="pickup")870 else roofEnd+8,306),
-                z("Rear bumper", 912,158, 947,166, 947,294, 912,302)
-            )
+            // Hood at top of each longitudinal image, tail at bottom.
+            val cabEnd=if(body=="pickup") .65f else if(body=="suv") .74f else .68f
+            buildList {
+                add(region("Hood",.37f to .15f,.63f to .15f,.67f to .30f,.33f to .30f))
+                add(region("Roof",.37f to .38f,.63f to .38f,.66f to cabEnd,.34f to cabEnd))
+                add(box(hatch,if(body=="pickup") .32f else .36f,
+                    if(body=="pickup") .89f else .81f,
+                    if(body=="pickup") .68f else .64f,.935f))
+                add(region("Left front fender",.32f to .20f,.43f to .23f,.42f to .40f,.32f to .39f))
+                add(region("Right front fender",.57f to .23f,.68f to .20f,.68f to .39f,.58f to .40f))
+                add(box("Left front door",.33f,.43f,.42f,.57f))
+                add(box("Right front door",.58f,.43f,.67f,.57f))
+                if(body!="coupe") {
+                    add(box("Left rear door",.33f,.58f,.42f,if(body=="pickup") .69f else .71f))
+                    add(box("Right rear door",.58f,.58f,.67f,if(body=="pickup") .69f else .71f))
+                }
+                add(box(if(body=="pickup")"Bedside left" else "Left quarter panel",.32f,if(body=="pickup") .72f else .73f,.42f,.87f))
+                add(box(if(body=="pickup")"Bedside right" else "Right quarter panel",.58f,if(body=="pickup") .72f else .73f,.68f,.87f))
+            }
         }
-        "driver", "passenger" -> {
-            val pickup = kind=="pickup"; val coupe = kind=="coupe"; val suv = kind=="suv"
-            val backWindow = if(pickup) 535 else if(suv) 690 else 650
-            val cabinPeak = if(suv) 88 else if(pickup) 99 else 109
-            val sidePanels = mutableListOf(
-                z("Front bumper", 44,273, 100,249, 112,334, 48,340),
-                z("$side front fender", 108,240, 255,235, 290,341, 109,341),
-                z("$side front door", 282,229, if(coupe)590 else 473,226, if(coupe)610 else 476,341, 297,341),
-            )
-            if(!coupe) sidePanels += z("$side rear door", 484,226, if(pickup)540 else 666,231, if(pickup)555 else 673,341, 479,341)
-            sidePanels += z(if(pickup)"Bedside ${side.lowercase()}" else "$side quarter panel",
-                if(coupe)620 else if(pickup)565 else 677,240, 892,248, 900,340,
-                if(coupe)617 else if(pickup)558 else 676,341)
-            sidePanels += z("Rear bumper", 901,271, 950,280, 952,341, 905,341)
-            // The window/roof is an actual selectable surface separate from glass.
-            sidePanels += z("Roof", 322,cabinPeak, backWindow-37,cabinPeak, backWindow,158, 285,158)
-            sidePanels
+        "driver","passenger" -> {
+            val prefix=if(view=="driver") "Left" else "Right"
+            // Supplied driver PNGs have nose at left; passenger PNGs are mirrored.
+            fun tx(x:Float)=if(view=="driver")x else 1f-x
+            fun mapped(n:String,vararg pts:Pair<Float,Float>)=
+                region(n,*pts.map{tx(it.first) to it.second}.toTypedArray())
+            val frontDoorEnd=if(body=="coupe") .68f else .55f
+            val rearEnd=if(body=="pickup") .70f else .76f
+            buildList {
+                add(mapped("Front bumper",.042f to .58f,.10f to .54f,.12f to .76f,.047f to .75f))
+                add(mapped("$prefix front fender",.12f to .50f,.29f to .47f,.33f to .57f,.33f to .75f,.13f to .75f))
+                add(mapped("$prefix front door",.35f to .48f,frontDoorEnd to .48f,frontDoorEnd to .77f,.35f to .77f))
+                if(body!="coupe") {
+                    add(mapped("$prefix rear door",.56f to .50f,rearEnd to .50f,rearEnd to .77f,.56f to .77f))
+                }
+                add(mapped(if(body=="pickup")"Bedside ${if(view=="driver") "left" else "right"}" else "$prefix quarter panel",
+                    (if(body=="coupe") .69f else if(body=="pickup") .72f else .77f) to .51f,
+                    .92f to .53f,.94f to .75f,
+                    (if(body=="coupe") .69f else if(body=="pickup") .72f else .77f) to .76f))
+                add(mapped("Rear bumper",.945f to .59f,.98f to .61f,.98f to .76f,.945f to .76f))
+            }
         }
         "front" -> listOf(
-            z("Hood", 195,139, 805,139, 868,224, 132,224),
-            z("Left front fender", 80,190, 194,145, 232,314, 68,314),
-            z("Right front fender", 806,145, 920,190, 932,314, 768,314),
-            z("Front bumper", 185,320, 815,320, 902,394, 98,394)
+            region("Hood",.31f to .40f,.69f to .40f,.78f to .55f,.22f to .55f),
+            region("Front bumper",.14f to .70f,.86f to .70f,.87f to .87f,.13f to .87f),
+            region("Left front fender",.77f to .48f,.90f to .48f,.90f to .68f,.75f to .68f),
+            region("Right front fender",.10f to .48f,.23f to .48f,.25f to .68f,.10f to .68f)
         )
         "rear" -> listOf(
-            z(rearClosure, 202,147, 798,147, 823,280, 177,280),
-            z(if(kind=="pickup")"Bedside left" else "Left quarter panel", 93,178, 202,147, 177,326, 75,326),
-            z(if(kind=="pickup")"Bedside right" else "Right quarter panel", 798,147, 907,178, 925,326, 823,326),
-            z("Rear bumper", 178,328, 822,328, 908,397, 92,397)
+            region(hatch,.24f to .41f,.76f to .41f,.76f to .67f,.24f to .67f),
+            region("Rear bumper",.13f to .70f,.87f to .70f,.86f to .88f,.14f to .88f),
+            box(if(body=="pickup")"Bedside left" else "Left quarter panel",.77f,.45f,.91f,.69f),
+            box(if(body=="pickup")"Bedside right" else "Right quarter panel",.09f,.45f,.23f,.69f)
         )
         else -> emptyList()
     }
-    if(view != "passenger") return zones
-    // Mirror the drawing but keep unique *right*-side names and identities.
-    return zones.map { it.copy(vertices = it.vertices.map { pt -> VPoint(1000f-pt.x, pt.y) }) }
 }
 
-private val steel = Color(0xFFB9C5CE)
-private val seam = Color(0xFF34414F)
-private val glass = Color(0xFF243E50)
-private val shine = Color(0xFFE1E9F0)
-private val shadow = Color(0xFF586776)
-private val red = Color(0xFFDF2734)
-private val blue = Color(0xFF327BD0)
-private val orange = Color(0xFFEE9536)
-private val focus = Color(0xFF40E6A5)
+@DrawableRes internal fun studioArt(body:String, view:String):Int = when("${body.lowercase()}_${view.lowercase()}") {
+    "sedan_top" -> R.drawable.vehicle_sedan_top
+    "sedan_driver" -> R.drawable.vehicle_sedan_driver
+    "sedan_passenger" -> R.drawable.vehicle_sedan_passenger
+    "sedan_front" -> R.drawable.vehicle_sedan_front
+    "sedan_rear" -> R.drawable.vehicle_sedan_rear
+    "coupe_top" -> R.drawable.vehicle_coupe_top
+    "coupe_driver" -> R.drawable.vehicle_coupe_driver
+    "coupe_passenger" -> R.drawable.vehicle_coupe_passenger
+    "coupe_front" -> R.drawable.vehicle_coupe_front
+    "coupe_rear" -> R.drawable.vehicle_coupe_rear
+    "suv_top" -> R.drawable.vehicle_suv_top
+    "suv_driver" -> R.drawable.vehicle_suv_driver
+    "suv_passenger" -> R.drawable.vehicle_suv_passenger
+    "suv_front" -> R.drawable.vehicle_suv_front
+    "suv_rear" -> R.drawable.vehicle_suv_rear
+    "pickup_top" -> R.drawable.vehicle_pickup_top
+    "pickup_driver" -> R.drawable.vehicle_pickup_driver
+    "pickup_passenger" -> R.drawable.vehicle_pickup_passenger
+    "pickup_front" -> R.drawable.vehicle_pickup_front
+    "pickup_rear" -> R.drawable.vehicle_pickup_rear
+    else -> R.drawable.vehicle_sedan_driver
+}
 
-private fun outline(points: List<VPoint>): Path = Path().apply {
-    if(points.isNotEmpty()) {moveTo(points[0].x,points[0].y); points.drop(1).forEach {lineTo(it.x,it.y)};close()}
+
+private data class StudioImageBounds(val x:Float,val y:Float,val w:Float,val h:Float) {
+    fun imagePoint(p:Offset)=Offset((p.x-x)/w,(p.y-y)/h)
 }
-private fun DrawScope.silhouette(points: List<VPoint>, fill: Color = steel) {
-    drawPath(outline(points), Brush.linearGradient(listOf(shine,fill,shadow),Offset(0f,92f),Offset(0f,390f)))
-    drawPath(outline(points),seam,style=Stroke(width=3f))
+private fun imageBounds(canvasW:Float,canvasH:Float,bitmap:ImageBitmap):StudioImageBounds {
+    val scale=min(canvasW/bitmap.width,canvasH/bitmap.height)
+    val w=bitmap.width*scale;val h=bitmap.height*scale
+    return StudioImageBounds((canvasW-w)/2,(canvasH-h)/2,w,h)
 }
-private fun DrawScope.detail(points: List<VPoint>, color: Color, edge: Color = seam) {
-    drawPath(outline(points),color)
-    drawPath(outline(points),edge,style=Stroke(width=3f))
-}
-private fun DrawScope.wheel(x: Float, y: Float, radius: Float = 61f) {
-    drawCircle(Color(0xFF111820),radius,Offset(x,y))
-    drawCircle(Color(0xFF56616C),radius*.69f,Offset(x,y))
-    drawCircle(shine,radius*.43f,Offset(x,y))
-    for(i in 0..4) {
-        val a=i*Math.PI*2/5
-        drawCircle(seam,7f,Offset(x+(kotlin.math.cos(a)*radius*.27).toFloat(),y+(kotlin.math.sin(a)*radius*.27).toFloat()))
+private fun studioPath(z:StudioZone,b:StudioImageBounds):Path = Path().apply {
+    z.vertices.forEachIndexed{index,p->
+        val x=b.x+p.first*b.w;val y=b.y+p.second*b.h
+        if(index==0)moveTo(x,y) else lineTo(x,y)
     }
-}
-private fun DrawScope.decorations(body: String, view: String) {
-    val pickup = body=="pickup"; val suv=body=="suv"; val coupe=body=="coupe"
-    when(view) {
-        "driver", "passenger" -> {
-            val flip=view=="passenger"
-            fun pt(x:Int,y:Int)=VPoint(if(flip)1000f-x else x.toFloat(),y.toFloat())
-            fun path(vararg nums:Int)=nums.toList().chunked(2).map{pt(it[0],it[1])}
-            wheel(if(flip)804f else 196f,341f); wheel(if(flip)190f else 810f,341f)
-            detail(path(288,219,328,if(suv)116 else 128,if(pickup)496 else 475,if(suv)108 else 122,if(pickup)520 else 480,219),glass)
-            if(!coupe && !pickup) detail(path(487,219,489,122,if(suv)653 else 620,133,if(suv)684 else 654,219),glass)
-            if(coupe) detail(path(490,219,480,132,628,170,661,219),glass)
-            if(pickup) {
-                detail(path(532,225,536,158,650,158,680,226),Color(0xFF8896A1))
-                detail(path(578,238,881,244,881,260,578,258),Color(0xFF677784))
-            }
-            detail(path(291,221,322,200,341,220),shine)
-            drawLine(shadow,Offset(pt(105,280).x,280f),Offset(pt(890,280).x,280f),1.4f)
-            detail(path(85,251,118,241,119,265,86,270),Color(0xFFF5F0D5))
-            detail(path(895,256,919,267,921,285,895,282),red)
-        }
-        "top" -> {
-            detail(poly(290,150,326,113,if(pickup)535 else 615,113,if(pickup)558 else 672,150),glass)
-            detail(poly(310,310,326,344,if(pickup)535 else 615,344,if(pickup)558 else 672,310),glass)
-            drawLine(shine,Offset(110f,180f),Offset(258f,180f),4f)
-            drawLine(shine,Offset(110f,286f),Offset(258f,286f),4f)
-            if(pickup) {
-                detail(poly(588,163,883,163,883,298,588,298),Color(0xFF65727F))
-                drawLine(seam,Offset(595f,186f),Offset(873f,186f),3f)
-            }
-            listOf(180f,760f).forEach { x ->
-                drawRoundRect(Color(0xFF131A22),Offset(x-44,55f),Size(88f,37f))
-                drawRoundRect(Color(0xFF131A22),Offset(x-44,367f),Size(88f,37f))
-            }
-            drawLine(red,Offset(925f,180f),Offset(925f,280f),8f)
-            drawLine(Color(0xFFFFF8DE),Offset(76f,180f),Offset(76f,280f),8f)
-        }
-        "front", "rear" -> {
-            val front=view=="front"
-            detail(poly(245,92,755,92,810,175,190,175),glass)
-            detail(poly(195,272,805,272,774,320,226,320),Color(0xFF3A4752))
-            for(x in listOf(260f,340f,420f,500f,580f,660f,740f))
-                drawLine(steel,Offset(x,280f),Offset(x,313f),4f)
-            if(front) {
-                detail(poly(99,234,246,233,234,273,109,278),Color(0xFFFFF2CF))
-                detail(poly(754,233,901,234,891,278,766,273),Color(0xFFFFF2CF))
-            } else {
-                detail(poly(100,233,222,233,217,279,103,278),red)
-                detail(poly(778,233,900,233,897,278,783,279),red)
-            }
-        }
-    }
+    close()
 }
 
-/** The caller owns selection and persistence; this composable never creates jobs or mutates panels. */
+/**
+ * Integrate with the v3.0.1 editor using `Panel` from the existing Domain.kt.
+ * `onTap` receives a canonical panel name. The existing caller adds/selects it.
+ * Image shading is kept under semi-transparent mode color.
+ */
 @Composable
-internal fun VehicleSelector(
-    body: String,
-    view: String,
-    panels: List<Panel>,
-    selectedName: String?,
-    onTap: (String) -> Unit
+fun VehicleStudio302(
+    body:String,
+    view:String,
+    panels:List<Panel>,
+    activePanelId:Int?,
+    onTap:(String)->Unit,
+    modifier:Modifier=Modifier
 ) {
-    val zones=vehicleZones(body,view)
-    val signature=panels.joinToString { "${it.id}:${it.name}:${it.mode}" }
-    val dark=Color(0xFF111922)
-    Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(6.dp)) {
-        Canvas(Modifier.fillMaxWidth().aspectRatio(1000f/460f)
-            .background(dark,RoundedCornerShape(13.dp))
-            .pointerInput(body,view,signature,selectedName) {
-                detectTapGestures { tap ->
-                    val scale=min(size.width/1000f,size.height/460f)
-                    if(scale <= 0f) return@detectTapGestures
-                    val x=(tap.x-(size.width-1000f*scale)/2f)/scale
-                    val y=(tap.y-(size.height-460f*scale)/2f)/scale
-                    // Reverse priority only for overlapping borders: one tap selects one panel.
-                    zones.lastOrNull { it.contains(x,y) }?.let { onTap(it.name) }
-                }
-            }
-        ) {
-            val scale=min(size.width/1000f,size.height/460f)
-            withTransform({translate((size.width-1000f*scale)/2f,(size.height-460f*scale)/2f);scale(scale,scale,pivot=Offset.Zero)}) {
-                drawRoundRect(Brush.verticalGradient(listOf(Color(0xFF1E2B39),dark)), size=Size(1000f,460f))
-                if(view=="driver" || view=="passenger") {
-                    wheel(if(view=="passenger")804f else 196f,341f)
-                    wheel(if(view=="passenger")190f else 810f,341f)
-                }
-                val silhouettePoints=when(view) {
-                    "top" -> poly(95,95,905,95,955,160,955,300,905,369,95,369,48,302,48,157)
-                    "driver","passenger" -> poly(48,262,105,236,274,218,330,113,if(body=="pickup")538 else if(body=="suv")652 else 626,103,if(body=="pickup")560 else if(body=="suv")711 else 687,218,900,250,950,281,952,343,48,343)
-                    else -> poly(191,136,248,90,752,90,809,136,914,204,926,326,904,397,96,397,74,326,86,204)
-                }
-                silhouette(silhouettePoints)
-                zones.forEach { zone ->
-                    val panel=panels.firstOrNull { it.name.equals(zone.name,ignoreCase=true) }
-                    val color=when(panel?.mode?.lowercase()) {
-                        "full" -> red.copy(alpha=.88f)
-                        "blend" -> blue.copy(alpha=.87f)
-                        "bodywork" -> orange.copy(alpha=.88f)
-                        else -> steel.copy(alpha=.37f)
+    val ctx=LocalContext.current
+    val id=studioArt(body,view)
+    val art=remember(ctx,id) { requireNotNull(BitmapFactory.decodeResource(ctx.resources,id)).asImageBitmap() }
+    val zones=remember(body,view) { studioZones(body,view) }
+    val current=panels.associate{it.name.lowercase() to it.mode.lowercase()}
+    val active=panels.firstOrNull { it.id==activePanelId }?.name
+    Column(modifier.fillMaxWidth().border(1.dp,Color(0xFF66717C),RoundedCornerShape(13.dp))
+        .background(Color(0xFF14202C),RoundedCornerShape(13.dp)).padding(8.dp)) {
+        Canvas(Modifier.fillMaxWidth().height(if(view=="top") 350.dp else 220.dp)
+            .pointerInput(body,view,zones,art) {
+                detectTapGestures { point ->
+                    val b=imageBounds(size.width.toFloat(),size.height.toFloat(),art)
+                    val p=b.imagePoint(point)
+                    if(p.x in 0f..1f && p.y in 0f..1f) {
+                        zones.asReversed().firstOrNull{it.contains(p.x,p.y)}?.let{onTap(it.name)}
                     }
-                    drawPath(outline(zone.vertices),color)
-                    drawPath(outline(zone.vertices),Color(0xFF323E4A),style=Stroke(width=3f))
                 }
-                decorations(body,view)
-                zones.firstOrNull {it.name==selectedName}?.let {active ->
-                    drawPath(outline(active.vertices),focus.copy(alpha=.20f))
-                    drawPath(outline(active.vertices),focus,style=Stroke(width=7f))
+            }) {
+            val b=imageBounds(size.width,size.height,art)
+            drawImage(art,
+                dstOffset=IntOffset(b.x.roundToInt(),b.y.roundToInt()),
+                dstSize=IntSize(b.w.roundToInt(),b.h.roundToInt()),
+                filterQuality=FilterQuality.High)
+            zones.forEach { z ->
+                val mode=current[z.name.lowercase()]
+                val tint=when(mode) {
+                    "full"->Color(0xFFD71920)
+                    "blend"->Color(0xFF2166CD)
+                    "bodywork"->Color(0xFFFF932A)
+                    else->null
                 }
-                // Details are visual-only; hit testing always uses the underlying named polygons.
+                val path=studioPath(z,b)
+                if(tint!=null) drawPath(path,tint.copy(alpha=.43f))
+                drawPath(path,Color(0xFFE3EDF5).copy(alpha=if(tint!=null).70f else .38f),
+                    style=Stroke(width=.85.dp.toPx()))
+                if(z.name.equals(active,ignoreCase=true)) {
+                    drawPath(path,Color(0xFF40F777),style=Stroke(width=3.dp.toPx()))
+                }
             }
         }
-        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(10.dp)) {
-            Text("● FULL",color=red,fontSize=10.sp,fontWeight=FontWeight.Bold)
-            Text("● BLEND",color=blue,fontSize=10.sp,fontWeight=FontWeight.Bold)
-            Text("● BODYWORK",color=orange,fontSize=10.sp,fontWeight=FontWeight.Bold)
-            Text("◯ ACTIVE",color=focus,fontSize=10.sp,fontWeight=FontWeight.Bold)
+        Text("${body.uppercase()} · ${view.uppercase()}    •    Tap a body panel",
+            fontSize=11.sp,fontWeight=FontWeight.SemiBold,color=Color(0xFFDAE1E7),
+            modifier=Modifier.padding(5.dp))
+    }
+}
+
+// Panel controls are in this replacement file so no additional Kotlin files need to be added.
+private val carbon302=Color(0xFF14191E)
+private val metallic302=Color(0xFF9AABB7)
+private val accent302=Color(0xFFE3252A)
+private val green302=Color(0xFF29E471)
+private val blue302=Color(0xFF3D81E4)
+private val orange302=Color(0xFFEA9B3D)
+
+@Composable
+private fun StudioChip302(label:String, selected:Boolean, onClick:()->Unit) {
+    val shape=RoundedCornerShape(11.dp)
+    Box(Modifier.padding(end=5.dp).border(1.dp,if(selected)Color(0xFFE7ADB0) else metallic302,shape)
+        .background(if(selected) Brush.verticalGradient(listOf(Color(0xFFF85B5F),Color(0xFFB70711)))
+                    else Brush.verticalGradient(listOf(Color(0xFF313B45),Color(0xFF151B20))),shape)) {
+        TextButton(onClick=onClick,contentPadding=PaddingValues(horizontal=13.dp,vertical=3.dp)) {
+            Text(label,color=Color.White,fontSize=11.sp,fontWeight=FontWeight.Bold)
         }
-        Text("${body.uppercase()} · ${view.uppercase()} · Tap a painted body panel to edit.",fontSize=11.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun StudioField302(label:String, value:Double, onChange:(Double)->Unit, step:Double=.5) {
+    Row(Modifier.fillMaxWidth().padding(vertical=2.dp),verticalAlignment=Alignment.CenterVertically) {
+        Text(label,Modifier.weight(1f),fontSize=12.sp,color=Color(0xFFDFE6EB),maxLines=2)
+        OutlinedButton(onClick={onChange((value-step).coerceAtLeast(0.0))},
+            contentPadding=PaddingValues(0.dp),modifier=Modifier.size(39.dp)) {Text("−",fontSize=18.sp)}
+        var edit by remember(value) {mutableStateOf(String.format(Locale.US,"%.2f",value))}
+        OutlinedTextField(edit,{s->
+            edit=s
+            s.toDoubleOrNull()?.takeIf{it.isFinite()&&it>=0.0}?.let(onChange)
+        },modifier=Modifier.width(86.dp).padding(horizontal=3.dp),singleLine=true,
+            keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal),
+            textStyle=LocalTextStyle.current.copy(fontSize=13.sp,color=Color.White),
+            colors=OutlinedTextFieldDefaults.colors(focusedBorderColor=metallic302,unfocusedBorderColor=Color(0xFF53606B)))
+        OutlinedButton(onClick={onChange(value+step)},
+            contentPadding=PaddingValues(0.dp),modifier=Modifier.size(39.dp)) {Text("+",fontSize=18.sp)}
+    }
+}
+
+/**
+ * Drop-in PANEL STEP. Call inside the existing v3.0.1 panel step only;
+ * leave all other steps, repository, document delivery, navigation and rates unchanged.
+ * Parameter names match the Domain.kt fields in the previously supplied v3.0 source.
+ */
+@Composable
+fun Studio302PanelStep(
+    job:Job, prefs:Preferences, body:String, view:String, activeId:Int,
+    onBodyChange:(String)->Unit, onViewChange:(String)->Unit,
+    onActiveChange:(Int)->Unit, onChanged:()->Unit
+) {
+    val total=Pricing.compute(job,prefs)
+    val tone=MaterialTheme.colorScheme.onSurface
+    fun choosePanel(name:String) {
+        val panel=job.panels.firstOrNull {it.name.equals(name,true)}
+            ?:newPanel((job.panels.maxOfOrNull{it.id}?:0)+1,name).also {job.panels.add(it)}
+        onActiveChange(panel.id)
+        onChanged()
+    }
+    Column(Modifier.fillMaxWidth().padding(vertical=5.dp),verticalArrangement=Arrangement.spacedBy(9.dp)) {
+        Text("DC AUTO PAINTING / SELECT YOUR VEHICLE",fontWeight=FontWeight.Bold,
+            color=accent302,fontSize=12.sp)
+        HorizontalDivider(color=metallic302.copy(alpha=.5f))
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
+            listOf("sedan","coupe","suv","pickup").forEach {t->StudioChip302(t.uppercase(),body==t){onBodyChange(t);onViewChange("driver")}}
+        }
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
+            listOf("top","driver","passenger","front","rear").forEach {v->StudioChip302(v.uppercase(),view==v){onViewChange(v)}}
+        }
+        VehicleStudio302(body,view,job.panels,activeId.takeIf{it>=0},::choosePanel)
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+            Text("● FULL",color=accent302,fontSize=11.sp,fontWeight=FontWeight.Bold)
+            Text("● BLEND",color=blue302,fontSize=11.sp,fontWeight=FontWeight.Bold)
+            Text("● BODYWORK",color=orange302,fontSize=11.sp,fontWeight=FontWeight.Bold)
+            Text("◯ ACTIVE",color=green302,fontSize=11.sp,fontWeight=FontWeight.Bold)
+        }
+        val editor=job.panels.firstOrNull{it.id==activeId}
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
+            Text("SELECTED PANELS · ${job.panels.size}",fontWeight=FontWeight.Bold,color=tone)
+            Text(dollars(total.total),fontWeight=FontWeight.Black,color=green302,fontSize=19.sp)
+        }
+        job.panels.toList().forEach {panel->
+            Row(Modifier.fillMaxWidth().background(Color(0xFF222A31),RoundedCornerShape(6.dp)).padding(4.dp),
+                verticalAlignment=Alignment.CenterVertically) {
+                val col=when(panel.mode) {"full"->accent302;"blend"->blue302;"bodywork"->orange302;else->metallic302}
+                Text("●",color=col)
+                TextButton(onClick={onActiveChange(panel.id)},modifier=Modifier.weight(1f)) {
+                    Text(panel.name,color=Color.White,fontSize=12.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
+                }
+                Text(String.format(Locale.US,"%.1fh",panel.hours),fontSize=11.sp,color=metallic302)
+                TextButton(onClick={job.panels.removeAll{it.id==panel.id};if(activeId==panel.id)onActiveChange(-1);onChanged()}) {
+                    Text("✕",color=accent302,fontSize=16.sp)
+                }
+            }
+        }
+        // Selectable fallback for panels not easily hit in the illustration.
+        var addMenu by remember{mutableStateOf(false)}
+        Box {
+            OutlinedButton(onClick={addMenu=true}) {Text("＋ Add a panel from list")}
+            DropdownMenu(expanded=addMenu,onDismissRequest={addMenu=false}) {
+                templates.keys.forEach {name->
+                    DropdownMenuItem(text={Text(name)},onClick={addMenu=false;choosePanel(name)})
+                }
+            }
+        }
+        editor?.let{ p->
+            Column(Modifier.fillMaxWidth().border(1.dp,metallic302,RoundedCornerShape(10.dp))
+                .background(carbon302).padding(10.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
+                Text("EDIT • ${p.name}",fontWeight=FontWeight.Bold,color=Color.White)
+                Row(Modifier.horizontalScroll(rememberScrollState())) {
+                    listOf("full","blend","bodywork").forEach{mode->
+                        StudioChip302(mode.uppercase(),p.mode==mode){applyMode(p,mode);onChanged()}
+                    }
+                }
+                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    if(maxWidth >= 740.dp) {
+                        Row(horizontalArrangement=Arrangement.spacedBy(16.dp)) {
+                            Column(Modifier.weight(1f)) {
+                                StudioField302("Labor hours",p.hours,{p.hours=it;onChanged()})
+                                StudioField302("Primer (mixed oz)",p.primer,{p.primer=it;onChanged()})
+                                StudioField302("Basecoat (mixed oz)",p.base,{p.base=it;onChanged()})
+                            }
+                            Column(Modifier.weight(1f)) {
+                                StudioField302("Clearcoat (mixed oz)",p.clear,{p.clear=it;onChanged()})
+                                StudioField302("Promoter (oz)",p.bulldog,{p.bulldog=it;onChanged()})
+                                StudioField302("Repair charge ($)",p.repairCharge,{p.repairCharge=it;onChanged()},5.0)
+                            }
+                        }
+                    } else {
+                        StudioField302("Labor hours",p.hours,{p.hours=it;onChanged()})
+                        StudioField302("Primer (mixed oz)",p.primer,{p.primer=it;onChanged()})
+                        StudioField302("Basecoat (mixed oz)",p.base,{p.base=it;onChanged()})
+                        StudioField302("Clearcoat (mixed oz)",p.clear,{p.clear=it;onChanged()})
+                        StudioField302("Promoter (oz)",p.bulldog,{p.bulldog=it;onChanged()})
+                        StudioField302("Repair charge ($)",p.repairCharge,{p.repairCharge=it;onChanged()},5.0)
+                    }
+                }
+                val copy=deepCopy(job).also{it.panels.removeAll{q->q.id==p.id}}
+                val contribution=Pricing.compute(job,prefs).total-Pricing.compute(copy,prefs).total
+                Text("Estimated panel contribution: ${dollars(contribution)}",color=green302,fontWeight=FontWeight.Bold)
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick={onActiveChange(-1)},modifier=Modifier.weight(1f)) {Text("Done")}
+                    OutlinedButton(onClick={job.panels.removeAll{it.id==p.id};onActiveChange(-1);onChanged()},
+                        modifier=Modifier.weight(1f)) {Text("Remove panel",color=accent302)}
+                }
+            }
+        }
+        Text("${String.format(Locale.US,"%.1f",total.hours)} labor hours. Pricing uses this job’s existing settings; missing product prices remain flagged at Finalize.",
+            fontSize=11.sp,color=metallic302)
     }
 }
