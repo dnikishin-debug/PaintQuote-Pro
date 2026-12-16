@@ -1,0 +1,4 @@
+2026-12-16: Kotlin/Jetpack Compose app source assembled, including native data/backup/export layers.
+Environment: Java 17 present; Gradle, Android SDK, emulator, adb, encrypted signing keystore recovered separately; password unknown/unverified; Google SDK/Maven and Gradle endpoints returned HTTP 403. Cannot compile, produce signed APK, or verify Android runtime in this sandbox.
+Original app source, working v2.2.2 APK, release recovery kit and logo were recovered. The signing key is not included in distributable sources. Migrating old WebView localStorage requires a schema-1 backup file; it is NOT automatic.
+Verification: source checks and independent pricing validation only; source unit tests included, not executed because Gradle unavailable.
