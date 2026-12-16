@@ -11,6 +11,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -331,7 +332,7 @@ fun PaintQuoteApp(repo:Repository) {
 @Composable private fun Entry(label:String,value:String,onChange:(String)->Unit) {
     OutlinedTextField(value,onChange,label={Text(label)},singleLine=label!="Work notes",modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(12.dp))
 }
-@Composable private fun NumberEntry(label:String,value:Double?,allowEmpty:Boolean=false,onChange:(Double?)->Unit) {
+@Composable private fun NumberEntry(label:String,value:Double?,allowEmpty:Boolean,onChange:(Double?)->Unit) {
     var text by remember(label,value) {mutableStateOf(value?.toString() ?: "")}
     OutlinedTextField(text,{s->text=s;if(s.isBlank() && allowEmpty)onChange(null) else s.toDoubleOrNull()?.takeIf{it.isFinite()&&it>=0}?.let {onChange(it)}},
         label={Text(label)},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal),singleLine=true,modifier=Modifier.fillMaxWidth())
