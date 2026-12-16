@@ -11,15 +11,16 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -66,15 +67,15 @@ fun PaintQuoteApp(repo:Repository) {
     var tab by remember { mutableStateOf("Home") }
     var step by remember { mutableIntStateOf(0) }
     var job by remember { mutableStateOf(Job()) }
-    var selected by remember { mutableIntStateOf(-1) }
+    var selected by rememberSaveable { mutableIntStateOf(-1) }
     var revision by remember { mutableIntStateOf(0) }
     var preview by remember { mutableStateOf<Document?>(null) }
     var pendingDelete by remember { mutableStateOf<Pair<Document,String>?>(null) }
     var pendingRestore by remember { mutableStateOf<String?>(null) }
     var snackbar by remember { mutableStateOf<String?>(null) }
     var search by remember { mutableStateOf("") }
-    var body by remember { mutableStateOf("sedan") }
-    var side by remember { mutableStateOf("top") }
+    var body by rememberSaveable { mutableStateOf("sedan") }
+    var side by rememberSaveable { mutableStateOf("top") }
     fun refresh() { revision++ }
     fun updatedPrefs() { refresh();scope.launch { runCatching{repo.savePrefs(prefs)}.onFailure { snackbar=it.message } } }
     fun initializeNew() { job=Job();step=0;selected=-1;tab="Estimate";refresh();scope.launch{job.estimate=repo.next("estimate");refresh()} }
@@ -125,7 +126,7 @@ fun PaintQuoteApp(repo:Repository) {
                 Row(Modifier.fillMaxWidth().background(card).padding(horizontal=16.dp,vertical=9.dp), verticalAlignment=Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {Text("PAINTQUOTE PRO",fontWeight=FontWeight.Black,fontSize=20.sp,letterSpacing=1.sp)
                         Text("DC AUTO PAINTING • OFFLINE",fontSize=10.sp,color=silver) }
-                    Text("v3.0",color=racing,fontWeight=FontWeight.Bold)
+                    Text("v3.0.1",color=racing,fontWeight=FontWeight.Bold)
                 }
                 if(!ready) { CircularProgressIndicator(Modifier.padding(24.dp));return@Column }
                 if(preview!=null) {
@@ -187,31 +188,112 @@ fun PaintQuoteApp(repo:Repository) {
                                         Entry("Date",job.date){job.date=it;refresh()}
                                     }
                                     2 -> {
-                                        Section("03 • Interactive vehicle selector") {
-                                            Row(Modifier.horizontalScroll(rememberScrollState())) {listOf("sedan","coupe","suv","pickup").forEach { v-> FilterChip(body==v,{body=v},label={Text(v.uppercase())},modifier=Modifier.padding(end=6.dp)) }}
-                                            Row(Modifier.horizontalScroll(rememberScrollState())) {listOf("top","driver","passenger").forEach { v->FilterChip(side==v,{side=v},label={Text(v)},modifier=Modifier.padding(end=6.dp)) }}
-                                            VehicleDiagram(body,side,job.panels,{ name->
-                                                val p=job.panels.firstOrNull {it.name==name} ?: newPanel((job.panels.maxOfOrNull{it.id}?:0)+1,name).also{job.panels.add(it)}
+                                        Section("03 • VEHICLE PANEL STUDIO") {
+                                            Text("DC AUTO PAINTING  /  SELECT YOUR VEHICLE",color=racing,
+                                                fontSize=11.sp,fontWeight=FontWeight.Bold)
+                                            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
+                                                listOf("sedan","coupe","suv","pickup").forEach { v ->
+                                                    FilterChip(selected=body==v,onClick={body=v},label={Text(v.uppercase())},
+                                                        modifier=Modifier.padding(end=7.dp))
+                                                }
+                                            }
+                                            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
+                                                listOf("top","driver","passenger","front","rear").forEach { v ->
+                                                    FilterChip(selected=side==v,onClick={side=v},label={Text(v.uppercase())},
+                                                        modifier=Modifier.padding(end=7.dp))
+                                                }
+                                            }
+                                            val activeName=job.panels.firstOrNull { it.id==selected }?.name
+                                            VehicleSelector(body,side,job.panels,activeName) { name ->
+                                                // Prefer the precise geometry's side-specific name. Avoid duplicate rows.
+                                                val storedName = resolveTemplateName(name, templates.keys)
+                                                val p=job.panels.firstOrNull {it.name.equals(storedName,true)}
+                                                    ?: newPanel((job.panels.maxOfOrNull {it.id} ?: 0)+1,storedName)
+                                                        .also {job.panels.add(it)}
+                                                selected=p.id
+                                                refresh()
+                                            }
+                                            Text("Metallic silver = unassigned; tap a polygon to edit its service and quantities.",
+                                                fontSize=11.sp,color=silver)
+                                        }
+                                        Section("SELECTED PANELS · ${job.panels.size}") {
+                                            PanelDropdown(templates.keys.toList()) {name ->
+                                                val existing=job.panels.firstOrNull {it.name.equals(name,true)}
+                                                val p=existing ?: newPanel((job.panels.maxOfOrNull {it.id} ?: 0)+1,name)
+                                                    .also {job.panels.add(it)}
                                                 selected=p.id;refresh()
-                                            })
-                                            Text("Tap a panel to add/edit. Red = refinish, blue = blend, orange = bodywork.",fontSize=11.sp,color=silver)
+                                            }
+                                            job.panels.toList().forEach { p ->
+                                                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+                                                    TextButton(onClick={selected=p.id;refresh()},modifier=Modifier.weight(1f)) {
+                                                        Text(if(selected==p.id) "▸ ${p.name}" else p.name,
+                                                            maxLines=2,overflow=TextOverflow.Ellipsis)
+                                                    }
+                                                    Text(p.mode.uppercase(),fontSize=10.sp,color=when(p.mode) {
+                                                        "full"->racing;"blend"->Color(0xFF327BD0)
+                                                        "bodywork"->Color(0xFFEE9536);else->silver
+                                                    })
+                                                    TextButton(onClick={job.panels.removeAll {it.id==p.id};
+                                                        if(selected==p.id)selected=-1;refresh()}) {Text("✕",color=racing)}
+                                                }
+                                            }
+                                            if(job.panels.isEmpty()) Text("No panels selected",color=silver)
                                         }
-                                        Section("Panel list • fallback") {
-                                            PanelDropdown(templates.keys.toList()) { name-> val p=newPanel((job.panels.maxOfOrNull{it.id}?:0)+1,name);job.panels.add(p);selected=p.id;refresh() }
-                                            job.panels.forEach {p-> Row(verticalAlignment=Alignment.CenterVertically) {
-                                                TextButton(onClick={selected=p.id}){Text(p.name,modifier=Modifier.weight(1f,fill=false))}
-                                                Spacer(Modifier.weight(1f));TextButton(onClick={job.panels.removeAll{it.id==p.id};selected=-1;refresh()}){Text("Remove",color=racing)}
-                                            }}
+                                        job.panels.find {it.id==selected}?.let { p ->
+                                            Section("PANEL EDITOR · ${p.name}") {
+                                                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
+                                                    listOf("full","blend","bodywork").forEach { mode ->
+                                                        FilterChip(selected=p.mode==mode,
+                                                            onClick={applyMode(p,mode);refresh()},
+                                                            label={Text(mode.uppercase())},modifier=Modifier.padding(end=6.dp))
+                                                    }
+                                                }
+                                                Text("Labor and mixed material quantities",color=silver,fontSize=11.sp)
+                                                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                                                    if(maxWidth < 360.dp) {
+                                                        Column(verticalArrangement=Arrangement.spacedBy(6.dp)) {
+                                                            CompactNumberEntry("Labor hours",p.hours,{p.hours=it;refresh()},Modifier.fillMaxWidth())
+                                                            CompactNumberEntry("Primer oz",p.primer,{p.primer=it;refresh()},Modifier.fillMaxWidth())
+                                                            CompactNumberEntry("Basecoat oz",p.base,{p.base=it;refresh()},Modifier.fillMaxWidth())
+                                                            CompactNumberEntry("Clearcoat oz",p.clear,{p.clear=it;refresh()},Modifier.fillMaxWidth())
+                                                            CompactNumberEntry("Bulldog oz",p.bulldog,{p.bulldog=it;refresh()},Modifier.fillMaxWidth())
+                                                            CompactNumberEntry("Repair $",p.repairCharge,{p.repairCharge=it;refresh()},Modifier.fillMaxWidth())
+                                                        }
+                                                    } else {
+                                                        Column(verticalArrangement=Arrangement.spacedBy(6.dp)) {
+                                                            Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                                                                CompactNumberEntry("Labor hours",p.hours,{p.hours=it;refresh()},Modifier.weight(1f))
+                                                                CompactNumberEntry("Primer oz",p.primer,{p.primer=it;refresh()},Modifier.weight(1f))
+                                                            }
+                                                            Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                                                                CompactNumberEntry("Basecoat oz",p.base,{p.base=it;refresh()},Modifier.weight(1f))
+                                                                CompactNumberEntry("Clearcoat oz",p.clear,{p.clear=it;refresh()},Modifier.weight(1f))
+                                                            }
+                                                            Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                                                                CompactNumberEntry("Bulldog oz",p.bulldog,{p.bulldog=it;refresh()},Modifier.weight(1f))
+                                                                CompactNumberEntry("Repair $",p.repairCharge,{p.repairCharge=it;refresh()},Modifier.weight(1f))
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                                val withoutPanel=deepCopy(job).also { copy ->
+                                                    copy.panels.removeAll {it.id==p.id}
+                                                }
+                                                val panelIncrement=Pricing.compute(job,prefs).total -
+                                                    Pricing.compute(withoutPanel,prefs).total
+                                                Text("Estimated panel contribution: ${dollars(panelIncrement)}",
+                                                    color=green,fontWeight=FontWeight.Bold)
+                                                Text("Contribution is the difference in the full quote total, including any applicable taxes/discounts.",
+                                                    color=silver,fontSize=10.sp)
+                                                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                                                    OutlinedButton(onClick={selected=-1;refresh()},modifier=Modifier.weight(1f)) {
+                                                        Text("Done")
+                                                    }
+                                                    OutlinedButton(onClick={job.panels.removeAll {it.id==p.id};selected=-1;refresh()},
+                                                        modifier=Modifier.weight(1f)) {Text("Remove",color=racing)}
+                                                }
+                                            }
                                         }
-                                        job.panels.find{it.id==selected}?.let { p ->Section("Edit • ${p.name}") {
-                                            Row(Modifier.horizontalScroll(rememberScrollState())) {listOf("full","blend","bodywork").forEach{mode->FilterChip(p.mode==mode,{applyMode(p,mode);refresh()},label={Text(mode)},modifier=Modifier.padding(end=5.dp))}}
-                                            NumberEntry("Labor hours",p.hours){p.hours=it;refresh()}
-                                            NumberEntry("Mixed primer (oz)",p.primer){p.primer=it;refresh()}
-                                            NumberEntry("Mixed basecoat (oz)",p.base){p.base=it;refresh()}
-                                            NumberEntry("Mixed clearcoat (oz)",p.clear){p.clear=it;refresh()}
-                                            NumberEntry("Bulldog promoter (oz)",p.bulldog){p.bulldog=it;refresh()}
-                                            NumberEntry("Additional repair charge ($)",p.repairCharge){p.repairCharge=it;refresh()}
-                                        }}
                                     }
                                     3 -> Section("04 • Labor & Adjustments") {
                                         NumberEntry("Hourly labor rate ($)",prefs.rate){prefs.rate=it;updatedPrefs()}
@@ -290,7 +372,7 @@ fun PaintQuoteApp(repo:Repository) {
                             Action("Restore backup JSON",false) {importLauncher.launch(arrayOf("application/json","text/plain","*/*"))}
                             Text("Existing v2.2 backup files (schema 1) are supported. In-place migration of legacy WebView localStorage requires an exported backup.",color=silver,fontSize=12.sp)
                         }
-                        Text("PaintQuote Pro v3.0 • DC Auto Painting • No network account",fontSize=11.sp,color=silver)
+                        Text("PaintQuote Pro v3.0.1 • DC Auto Painting • No network account",fontSize=11.sp,color=silver)
                     }
                 }
             }
@@ -338,6 +420,14 @@ fun PaintQuoteApp(repo:Repository) {
         label={Text(label)},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal),singleLine=true,modifier=Modifier.fillMaxWidth())
 }
 @Composable private fun NumberEntry(label:String,value:Double,onChange:(Double)->Unit) = NumberEntry(label,value,false){it?.let(onChange)}
+@Composable private fun CompactNumberEntry(label:String,value:Double,onChange:(Double)->Unit,modifier:Modifier=Modifier) {
+    var text by remember(label,value) {mutableStateOf(value.toString())}
+    OutlinedTextField(value=text,onValueChange={ entered ->
+        text=entered
+        entered.toDoubleOrNull()?.takeIf {it.isFinite() && it >= 0.0}?.let(onChange)
+    },label={Text(label,maxLines=1)},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal),
+        singleLine=true,modifier=modifier,shape=RoundedCornerShape(9.dp))
+}
 @Composable private fun Metric(label:String,value:String){ Column(Modifier.width(156.dp).padding(8.dp)) {Text(value,fontSize=24.sp,fontWeight=FontWeight.Black,color=racing);Text(label,fontSize=11.sp,color=silver)} }
 @Composable private fun Dropdown(options:List<String>,selected:String,label:String,onSelect:(String)->Unit) {
     var expanded by remember {mutableStateOf(false)}
@@ -350,32 +440,11 @@ fun PaintQuoteApp(repo:Repository) {
     Dropdown(names,current,"Add panel") {current=it;onSelect(it)}
 }
 
-/** Touch-sensitive simplified car silhouette; selecting a zone edits the corresponding named panel. */
-@Composable private fun VehicleDiagram(body:String,view:String,panels:List<Panel>,onTap:(String)->Unit) {
-    val zones=if(view=="top")listOf("Front bumper","Hood","Roof","Trunk lid","Rear bumper","Left front fender","Right front fender")
-              else if(body=="pickup")listOf("Front bumper","Fender","Front door","Rear door","Bedside left","Rear bumper")
-              else listOf("Front bumper","Fender","Front door","Rear door","Quarter panel","Rear bumper")
-    Column {
-        Canvas(Modifier.fillMaxWidth().height(205.dp).pointerInput(body,view,panels,panels.size) {
-            detectTapGestures { offset->val index=((offset.x/size.width)*zones.size).toInt().coerceIn(0,zones.lastIndex);onTap(zones[index]) }
-        }) {
-            val w=size.width;val h=size.height
-            val outline=Path().apply {
-                moveTo(w*.04f,h*.62f);lineTo(w*.13f,h*.32f);lineTo(w*.31f,h*.25f)
-                lineTo(w*.42f,h*.12f);lineTo(w*.64f,h*.12f);lineTo(w*.75f,h*.30f)
-                lineTo(w*.92f,h*.33f);lineTo(w*.98f,h*.60f);lineTo(w*.93f,h*.82f)
-                lineTo(w*.05f,h*.82f);close()
-            }
-            drawPath(outline,Color(0xFF353A43))
-            zones.forEachIndexed {i,name ->
-                val x0=w*(.045f+.91f*i/zones.size);val x1=w*(.045f+.91f*(i+1)/zones.size)
-                val p=panels.firstOrNull{it.name==name || (name=="Fender" && it.name.contains("fender",true))}
-                val color=when(p?.mode){"full"->racing;"blend"->Color(0xFF2366B7);"bodywork"->Color(0xFFDC8C29);else->Color(0xFF5B626D)}
-                drawRect(color,Offset(x0,h*.37f),androidx.compose.ui.geometry.Size((x1-x0)-4f,h*.32f))
-            }
-            drawPath(outline,Color(0xFFB6BEC9),style=Stroke(3f,cap=StrokeCap.Round))
-        }
-        Text("$body • $view view • simplified interactive schematic",fontSize=11.sp,color=silver)
-        Text("Tap a zone, or use the precise panel list below.",fontSize=11.sp,color=silver)
-    }
+/** Match existing preset spelling/spacing without silently equating left and right panels.
+ * If the template catalog has no compatible name, retain the distinct geometry name.
+ * The original working repository's template table remains the authority for quantities.
+ */
+private fun resolveTemplateName(requested: String, names: Set<String>): String {
+    fun norm(s: String) = s.lowercase().replace(Regex("[^a-z0-9]"), "")
+    return names.firstOrNull {norm(it)==norm(requested)} ?: requested
 }
