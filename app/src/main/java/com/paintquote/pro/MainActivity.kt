@@ -124,11 +124,7 @@ fun PaintQuoteApp(repo:Repository) {
             }}
         }) { padding ->
             Column(Modifier.fillMaxSize().padding(padding)) {
-                Row(Modifier.fillMaxWidth().background(card).padding(horizontal=16.dp,vertical=9.dp), verticalAlignment=Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {Text("PAINTQUOTE PRO",fontWeight=FontWeight.Black,fontSize=20.sp,letterSpacing=1.sp)
-                        Text("DC AUTO PAINTING • OFFLINE",fontSize=10.sp,color=silver) }
-                    Text("v3.0.2",color=racing,fontWeight=FontWeight.Bold)
-                }
+               PaintQuoteBrandHeaderV4()
                 if(!ready) { CircularProgressIndicator(Modifier.padding(24.dp));return@Column }
                 if(preview!=null) {
                     val doc=preview!!
