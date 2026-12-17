@@ -117,11 +117,45 @@ fun PaintQuoteApp(repo:Repository) {
     MaterialTheme(colorScheme=palette) {
         @Suppress("UNUSED_VARIABLE") val renderToken = redraw
         Scaffold(containerColor=bg,bottomBar={
-            NavigationBar(containerColor=card) {listOf("Home","Estimate","Jobs","Materials","More").forEach { name ->
-                NavigationBarItem(selected=tab==name && preview==null,onClick={preview=null;tab=name},
-                    icon={Text(when(name){"Home"->"⌂";"Estimate"->"✎";"Jobs"->"▤";"Materials"->"◈";else->"⚙"},fontSize=20.sp)},
-                    label={Text(name,fontSize=10.sp)},alwaysShowLabel=true)
-            }}
+            NavigationBar(
+    containerColor = Color(0xFF111820)
+) {
+    listOf("Home", "Estimate", "Jobs", "Materials", "More").forEach { name ->
+        val selected = tab == name && preview == null
+
+        NavigationBarItem(
+            selected = selected,
+            onClick = {
+                preview = null
+                tab = name
+            },
+            icon = {
+                PaintQuoteIconV4(
+                    name = name,
+                    modifier = Modifier.size(24.dp),
+                    color = if (selected)
+                        Color.White
+                    else
+                        Color(0xFF9CA8B5)
+                )
+            },
+            label = {
+                Text(
+                    name,
+                    fontSize = 10.sp
+                )
+            },
+            alwaysShowLabel = true,
+            colors = NavigationBarItemDefaults.colors(
+                selectedIconColor = Color.White,
+                selectedTextColor = Color.White,
+                indicatorColor = Color(0xFFB71C29),
+                unselectedIconColor = Color(0xFF9CA8B5),
+                unselectedTextColor = Color(0xFF9CA8B5)
+            )
+        )
+    }
+}
         }) { padding ->
             Column(Modifier.fillMaxSize().padding(padding)) {
                PaintQuoteBrandHeaderV4()
