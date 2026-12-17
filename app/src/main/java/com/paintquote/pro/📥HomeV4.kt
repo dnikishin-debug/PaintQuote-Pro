@@ -49,13 +49,21 @@ fun HomeV4(
     }
 
     item {
-        Card(
-                Column(
-                    Modifier.fillMaxWidth()
-                        .background(Brush.linearGradient(listOf(Color(0xFF371018), V4Raised, V4Surface)))
-                        .padding(20.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
+    Card(
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = V4Surface),
+        border = BorderStroke(1.dp, Color(0xFF354758))
+    ) {
+        Column(
+    Modifier.fillMaxWidth()
+        .background(
+            Brush.linearGradient(
+                listOf(Color(0xFF371018), V4Raised, V4Surface)
+            )
+        )
+        .padding(20.dp),
+    verticalArrangement = Arrangement.spacedBy(14.dp)
+) {
                     Text("PROFESSIONAL AUTOMOTIVE", color = V4Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                     Text("Paint estimating, made simple.", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Black, lineHeight = 30.sp)
                     Text("Create accurate estimates and manage work, even offline.", color = V4Muted, fontSize = 13.sp)
