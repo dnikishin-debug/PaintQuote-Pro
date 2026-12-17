@@ -187,8 +187,11 @@ private fun HomeShortcutV4(
             Modifier.fillMaxWidth().padding(horizontal = 9.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(7.dp)
         ) {
-            Text(symbol, color = if (enabled) V4Red else V4Muted,
-                fontSize = 19.sp, fontWeight = FontWeight.Black)
+            PaintQuoteIconV4(
+    name = title,
+    modifier = Modifier.size(24.dp),
+    color = if (enabled) V4Red else V4Muted
+)
             Text(title, color = Color.White, fontWeight = FontWeight.Bold,
                 fontSize = 10.sp, maxLines = 1)
             Text(caption, color = V4Muted, fontSize = 10.sp,
