@@ -151,22 +151,13 @@ fun PaintQuoteApp(repo:Repository) {
                         }
                     }
                 } else when(tab) {
-                    "Home" -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp)) {
-                        Section("DC AUTO PAINTING • ESTIMATING STUDIO") {
-                            Logo();Text("Ready for the next job.",fontSize=25.sp,fontWeight=FontWeight.Black)
-                            Text("Professional automotive estimating, entirely offline.",color=silver)
-                            Action("＋ New Estimate") {initializeNew()}
-                        }
-                        val estimates=records.filter{it.kind=="estimate"};val invoices=records.filter{it.kind=="invoice"}
-                        val open=estimates.count{it.status in listOf("Draft","Estimate sent")}
-                        val active=estimates.count{it.status in listOf("Approved","Scheduled","In progress")}
-                        val unpaid=invoices.count{it.status!="Paid"}
-                        Section("Business overview") {
-                            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){ Metric("Open estimates","$open");Metric("Active jobs","$active") }
-                            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){ Metric("Unpaid invoices","$unpaid");Metric("Invoiced this month",dollars(invoices.filter{it.savedAt.startsWith(java.time.LocalDate.now().toString().take(7))}.sumOf{it.total})) }
-                        }
-                        Section("Recent activity") {records.take(5).forEach {Text("${it.id} • ${it.job.customer} • ${dollars(it.total)}",Modifier.clickable{openRecord(it)}.padding(8.dp))}}
-                    }
+                    "Home" -> HomeV4(
+    records = records,
+    onNewEstimate = { initializeNew() },
+    onJobs = { tab = "Jobs" },
+    onMaterials = { tab = "Materials" },
+    onOpenRecord = { openRecord(it) }
+)
                     "Estimate" -> {
                         val totals=Pricing.compute(job,prefs)
                         Column(Modifier.fillMaxSize()) {
