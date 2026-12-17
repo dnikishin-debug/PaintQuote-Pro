@@ -40,16 +40,16 @@ fun HomeV4(
     modifier: Modifier = Modifier
 ) {
     LazyColumn(
-        modifier = modifier.fillMaxSize().background(V4Canvas),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 18.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        item {
-            Card(
-                shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(containerColor = V4Surface),
-                border = BorderStroke(1.dp, Color(0xFF354758))
-            ) {
+    modifier = modifier.fillMaxSize().background(V4Canvas),
+    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 18.dp),
+    verticalArrangement = Arrangement.spacedBy(14.dp)
+) {
+    item {
+        HomeHeroV4()
+    }
+
+    item {
+        Card(
                 Column(
                     Modifier.fillMaxWidth()
                         .background(Brush.linearGradient(listOf(Color(0xFF371018), V4Raised, V4Surface)))
