@@ -191,11 +191,10 @@ fun PaintQuoteApp(repo:Repository) {
                     "Estimate" -> {
                         val totals=Pricing.compute(job,prefs)
                         Column(Modifier.fillMaxSize()) {
-                            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(8.dp)) {
-                                listOf("Customer","Vehicle","Panels","Pricing","Finalize").forEachIndexed {i,name->
-                                    FilterChip(selected=step==i,onClick={step=i},label={Text("${i+1} $name")},modifier=Modifier.padding(end=5.dp))
-                                }
-                            }
+                            EstimateProgress(
+    step = step,
+    onStepSelected = { step = it }
+)
                             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal=14.dp)) {
                                 when(step) {
                                     0 -> Section("01 • Customer") {
@@ -379,4 +378,81 @@ fun PaintQuoteApp(repo:Repository) {
 private fun resolveTemplateName(requested: String, names: Set<String>): String {
     fun norm(s: String) = s.lowercase().replace(Regex("[^a-z0-9]"), "")
     return names.firstOrNull {norm(it)==norm(requested)} ?: requested
+}
+  @Composable
+private fun EstimateProgress(
+    step: Int,
+    onStepSelected: (Int) -> Unit
+) {
+    val steps = listOf(
+        "Customer",
+        "Vehicle",
+        "Panels",
+        "Pricing",
+        "Final"
+    )
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 8.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        steps.forEachIndexed { index, name ->
+
+            val active = step == index
+            val completed = index < step
+
+            val backgroundColor = when {
+                active -> Color(0xFFB71C29)
+                completed -> Color(0xFF292D34)
+                else -> Color(0xFF171A20)
+            }
+
+            val borderColor = when {
+                active -> Color(0xFFE54B55)
+                completed -> Color(0xFFB71C29)
+                else -> Color(0xFF67717D)
+            }
+
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(58.dp)
+                    .border(
+                        1.dp,
+                        borderColor,
+                        RoundedCornerShape(10.dp)
+                    )
+                    .background(
+                        backgroundColor,
+                        RoundedCornerShape(10.dp)
+                    )
+                    .clickable {
+                        onStepSelected(index)
+                    }
+                    .padding(4.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                Text(
+                    text = if (completed) "✓" else "${index + 1}",
+                    color = if (completed)
+                        Color(0xFF22C55E)
+                    else
+                        Color.White,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold
+                )
+
+                Text(
+                    text = name,
+                    color = Color.White,
+                    fontSize = 10.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
 }
