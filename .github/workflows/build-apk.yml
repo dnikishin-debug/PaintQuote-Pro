@@ -49,7 +49,17 @@ jobs:
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: gradle assembleDebug --stacktrace
-
+        
+      - name: Verify APK signing certificate
+        shell: bash
+        run: |
+          APK="app/build/outputs/apk/debug/app-debug.apk"
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)
+          if [ ! -f "$APK" ] || [ -z "$APKSIGNER" ]; then
+            echo "APK or apksigner not found"
+            exit 1
+          fi
+          "$APKSIGNER" verify --print-certs "$APK"
 
       - name: Run unit tests
         run: gradle testDebugUnitTest
