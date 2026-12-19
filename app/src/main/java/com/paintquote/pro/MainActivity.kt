@@ -158,7 +158,11 @@ fun PaintQuoteApp(repo:Repository) {
 }
         }) { padding ->
             Column(Modifier.fillMaxSize().padding(padding)) {
-               PaintQuoteBrandHeaderV4()
+               if (tab == "Estimate" && preview == null) {
+    PaintQuoteCompactHeaderV4()
+} else {
+    PaintQuoteBrandHeaderV4()
+}
                 if(!ready) { CircularProgressIndicator(Modifier.padding(24.dp));return@Column }
                 if(preview!=null) {
                     val doc=preview!!
