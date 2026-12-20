@@ -201,11 +201,11 @@ fun PaintQuoteApp(repo:Repository) {
 )
                             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal=14.dp)) {
                                 when(step) {
-                                    0 -> Section("01 • Customer") {
-                                        Entry("Customer name",job.customer){job.customer=it;refresh()}
-                                        Entry("Phone",job.phone){job.phone=it;refresh()}
-                                        Entry("Email",job.email){job.email=it;refresh()}
-                                    }
+                                    0 -> EstimateCustomerV4(
+    job = job,
+    onChanged = { refresh() }
+)
+
                                     1 -> Section("02 • Vehicle") {
                                         Entry("Year",job.year){job.year=it;refresh()}
                                         Entry("Make and model",job.vehicle){job.vehicle=it;refresh()}
@@ -220,18 +220,12 @@ fun PaintQuoteApp(repo:Repository) {
                                             onActiveChange={ selected=it;refresh() }, onChanged={ refresh() }
                                         )
                                     }
-                                    3 -> Section("04 • Labor & Adjustments") {
-                                        NumberEntry("Hourly labor rate ($)",prefs.rate){prefs.rate=it;updatedPrefs()}
-                                        NumberEntry("Material markup (%)",prefs.markup){prefs.markup=it;updatedPrefs()}
-                                        NumberEntry("Garage / equipment fee ($)",prefs.overhead){prefs.overhead=it;updatedPrefs()}
-                                        NumberEntry("Discount ($)",prefs.discount){prefs.discount=it;updatedPrefs()}
-                                        NumberEntry("Applicable tax (%)",prefs.tax){prefs.tax=it;updatedPrefs()}
-                                        NumberEntry("Basecoat purchase price ($, this job)",job.basecoatPrice,allowEmpty=true){job.basecoatPrice=it;refresh()}
-                                        NumberEntry("Basecoat container size (fl oz)",job.basecoatSize){job.basecoatSize=it;refresh()}
-                                        NumberEntry("Additional bodywork hours",job.extraHours){job.extraHours=it;refresh()}
-                                        NumberEntry("R&I hours",job.riHours){job.riHours=it;refresh()}
-                                        Text("Color-specific basecoat price is saved per job, not in Materials.",fontSize=12.sp,color=silver)
-                                    }
+                                    3 -> EstimatePricingV4(
+    job = job,
+    prefs = prefs,
+    onJobChanged = { refresh() },
+    onPrefsChanged = { updatedPrefs() }
+)
                                     4 -> Section("05 • Finalize & Deliver") {
                                         Text("Estimate ${job.estimate}",fontWeight=FontWeight.Bold)
                                         Text("${job.customer} • ${job.year} ${job.vehicle}")
