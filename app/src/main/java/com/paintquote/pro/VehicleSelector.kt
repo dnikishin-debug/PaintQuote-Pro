@@ -63,7 +63,67 @@ private fun region(n:String,vararg v:Pair<Float,Float>)=StudioZone(n,v.toList())
 private fun box(n:String,l:Float,t:Float,r:Float,b:Float) =
     region(n,l to t,r to t,r to b,l to b)
 
-internal fun studioZones(body:String,view:String):List<StudioZone> {
+internal fun studioZones(body:String,view:String):List<StudioZone> {    // Detailed passenger-side sedan geometry.
+    // Coordinates are normalized to vehicle_sedan_passenger.png.
+    if (body == "sedan" && view == "passenger") {
+        return listOf(
+            region("Rear bumper",
+                .045f to .55f,
+                .085f to .57f,
+                .09f to .80f,
+                .045f to .78f
+            ),
+
+            region("Right quarter panel",
+                .075f to .45f,
+                .18f to .40f,
+                .29f to .42f,
+                .32f to .80f,
+                .31f to .75f,
+                .29f to .65f,
+                .25f to .59f,
+                .20f to .59f,
+                .16f to .65f,
+                .14f to .80f,
+                .075f to .80f
+            ),
+
+            region("Right rear door",
+                .30f to .42f,
+                .47f to .42f,
+                .47f to .81f,
+                .31f to .81f
+            ),
+
+            region("Right front door",
+                .48f to .42f,
+                .68f to .43f,
+                .68f to .81f,
+                .48f to .81f
+            ),
+
+            region("Right front fender",
+                .69f to .43f,
+                .88f to .46f,
+                .93f to .57f,
+                .92f to .80f,
+                .87f to .80f,
+                .86f to .69f,
+                .83f to .61f,
+                .78f to .58f,
+                .73f to .62f,
+                .70f to .71f,
+                .69f to .81f
+            ),
+
+            region("Front bumper",
+                .93f to .55f,
+                .97f to .62f,
+                .97f to .81f,
+                .93f to .81f
+            )
+        )
+    }
     val hatch=when(body) {"pickup"->"Tailgate";"suv"->"Liftgate";else->"Trunk lid"}
     return when(view) {
         "top" -> {
