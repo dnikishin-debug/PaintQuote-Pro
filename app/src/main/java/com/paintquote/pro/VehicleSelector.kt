@@ -96,11 +96,20 @@ internal fun studioZones(body:String,view:String):List<StudioZone> {    // Detai
             ),
 
             region("Right front door",
-                .48f to .42f,
-                .68f to .43f,
-                .68f to .81f,
-                .48f to .81f
-            ),
+    .475f to .405f,
+    .525f to .405f,
+    .590f to .415f,
+    .650f to .425f,
+    .695f to .435f,
+    .695f to .580f,
+    .695f to .690f,
+    .695f to .800f,
+    .630f to .810f,
+    .550f to .810f,
+    .480f to .805f,
+    .475f to .650f,
+    .475f to .500f
+),
 
             region("Right front fender",
                 .69f to .43f,
