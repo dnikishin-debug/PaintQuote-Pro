@@ -226,16 +226,22 @@ fun PaintQuoteApp(repo:Repository) {
     onJobChanged = { refresh() },
     onPrefsChanged = { updatedPrefs() }
 )
-                                    4 -> Section("05 • Finalize & Deliver") {
-                                        Text("Estimate ${job.estimate}",fontWeight=FontWeight.Bold)
-                                        Text("${job.customer} • ${job.year} ${job.vehicle}")
-                                        Text("${job.panels.size} panels • ${dollars(totals.total)}",fontSize=23.sp,color=racing,fontWeight=FontWeight.Bold)
-                                        Entry("Work notes",job.notes){job.notes=it;refresh()}
-                                        if(totals.missing.isNotEmpty())Text("Missing prices: ${totals.missing.joinToString()}. Preliminary total only.",color=racing)
-                                        Action("View Quote") {preview=recordFromForm()}
-                                        Action("Save Estimate") {saveEstimate()}
-                                        Action("Save & Deliver") {saveEstimate {preview=it} }
-                                    }
+                                    4 -> EstimateFinalV4(
+    job = job,
+    prefs = prefs,
+    onJobChanged = { refresh() },
+    onViewQuote = {
+        preview = recordFromForm()
+    },
+    onSaveEstimate = {
+        saveEstimate()
+    },
+    onSaveAndDeliver = {
+        saveEstimate { savedDocument ->
+            preview = savedDocument
+        }
+    }
+)
                                 }
                                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
                                     if(step>0)TextButton(onClick={step--}){Text("← Back")}
