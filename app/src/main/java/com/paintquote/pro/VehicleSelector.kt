@@ -68,10 +68,25 @@ internal fun studioZones(body:String,view:String):List<StudioZone> {    // Detai
     if (body == "sedan" && view == "passenger") {
         return listOf(
             region("Rear bumper",
-                .045f to .55f,
-                .085f to .57f,
-                .09f to .80f,
-                .045f to .78f
+                0.0593f to 0.4564f,
+    0.0566f to 0.4899f,
+    0.0512f to 0.5235f,
+    0.0458f to 0.5638f,
+    0.0431f to 0.6174f,
+    0.0458f to 0.6644f,
+    0.0566f to 0.7047f,
+    0.0809f to 0.7315f,
+    0.1159f to 0.7450f,
+    0.1509f to 0.7517f,
+    0.1536f to 0.6711f,
+    0.1563f to 0.6174f,
+    0.1590f to 0.5705f,
+    0.1482f to 0.5503f,
+    0.1321f to 0.5369f,
+    0.1159f to 0.5302f,
+    0.0997f to 0.5101f,
+    0.0836f to 0.4899f,
+    0.0701f to 0.4698f
             ),
 
             region("Right quarter panel",
@@ -192,10 +207,20 @@ internal fun studioZones(body:String,view:String):List<StudioZone> {    // Detai
             ),
 
             region("Front bumper",
-                .93f to .55f,
-                .97f to .62f,
-                .97f to .81f,
-                .93f to .81f
+                0.8625f to 0.4899f,
+    0.8841f to 0.5101f,
+    0.9030f to 0.5302f,
+    0.9218f to 0.5570f,
+    0.9353f to 0.5906f,
+    0.9434f to 0.6376f,
+    0.9407f to 0.6980f,
+    0.9299f to 0.7315f,
+    0.9030f to 0.7450f,
+    0.8625f to 0.7517f,
+    0.8571f to 0.7047f,
+    0.8598f to 0.6510f,
+    0.8544f to 0.5973f,
+    0.8437f to 0.5503f
             )
         )
     }
